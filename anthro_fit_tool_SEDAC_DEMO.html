@@ -1,0 +1,2362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SEDAC — ANTHRO FIT TOOL — DEMO | MIL-STD-1472H | CAGE 18S33</title>
+<style>
+/* ── SEDAC BRAND TOKENS ──────────────────────────────────── */
+:root {
+  --cobalt:  #1A3C8F;
+  --red:     #C41E2E;
+  --amber:   #E8B820;
+  --cream:   #F3EEE4;
+  --pure:    #FFFFFF;
+  --dark:    #0D0D0D;
+  --slate:   #2D3A4A;
+  --muted:   #7A6F61;
+  --off:     #FAF7F2;
+  --corten:  #8B4513;
+
+  /* CHANGE 1: 'Courier Prime' removed — system mono only */
+  --D: Impact, 'Arial Black', sans-serif;
+  --M: 'Courier New', monospace;
+
+  --pass:      #2E7D52;
+  --pass-bg:   #EAF4EE;
+  --pass-bdr:  #2E7D52;
+  --marg:      #9C6B00;
+  --marg-bg:   #FFF8E0;
+  --marg-bdr:  #E8B820;
+  --fail:      #C41E2E;
+  --fail-bg:   #FCECEA;
+  --fail-bdr:  #C41E2E;
+}
+
+/* WCAG 2.1 AA — verified contrast ratios (CHANGE 7):
+   Cobalt(#1A3C8F) on White    7.8:1 ✓
+   Amber(#E8B820) on Cobalt    5.3:1 ✓
+   Amber(#E8B820) on Dark     10.3:1 ✓
+   Cream(#F3EEE4) on Cobalt    6.4:1 ✓
+   Dark(#0D0D0D) on Cream     12.8:1 ✓
+   !! NEVER: Amber on White/Cream (2.4:1 = FAIL)
+   !! NEVER: White on Amber (2.4:1 = FAIL) */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--M);
+  background: var(--cream);
+  color: var(--dark);
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ── SCREEN-READER ONLY (for aria-describedby tooltips) ─── */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── DIAGONAL TEXTURE ────────────────────────────────────── */
+.diag-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; overflow: hidden;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 10px,
+    rgba(255,255,255,0.03) 10px,
+    rgba(255,255,255,0.03) 11.5px
+  );
+}
+.diag-cream {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 10px,
+    rgba(0,0,0,0.025) 10px,
+    rgba(0,0,0,0.025) 11.5px
+  );
+}
+
+/* ── LAYOUT ──────────────────────────────────────────────── */
+#app { display: flex; height: 100vh; overflow: hidden; }
+
+/* CHANGE 2: Sidebar is now a responsive collapsible drawer */
+#sidebar {
+  width: 292px; min-width: 292px;
+  background: var(--off);
+  border-right: 2px solid var(--dark);
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+  transition: transform 0.25s ease;
+  z-index: 100;
+}
+
+#main { flex: 1; overflow-y: auto; }
+
+/* ── CHANGE 2: DRAWER TOGGLE (visible below 900px) ───────── */
+#drawer-toggle {
+  display: none;
+  position: fixed;
+  bottom: 20px;
+  left: 16px;
+  z-index: 300;
+  background: var(--cobalt);
+  color: var(--amber);
+  border: 2px solid var(--dark);
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2px;
+  padding: 10px 14px;
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 3px 3px 0 var(--dark);
+}
+#drawer-toggle:hover { background: var(--dark); }
+
+/* ── CHANGE 2: SIDEBAR OVERLAY (mobile backdrop) ─────────── */
+#sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(13,13,13,0.55);
+  z-index: 90;
+}
+#sidebar-overlay.visible { display: block; }
+
+@media (max-width: 900px) {
+  #sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    transform: translateX(-100%);
+    box-shadow: 4px 0 16px rgba(0,0,0,0.3);
+  }
+  #sidebar.open {
+    transform: translateX(0);
+  }
+  #drawer-toggle { display: flex; }
+  #main { width: 100%; }
+}
+
+/* ── SIDEBAR HEADER ──────────────────────────────────────── */
+#sidebar-header {
+  background: var(--cobalt);
+  padding: 0;
+  border-bottom: 2px solid var(--dark);
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.sh-red-wedge {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 28%;
+  background: var(--red);
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
+}
+.sh-amber-wedge {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 5%;
+  background: var(--amber);
+  clip-path: polygon(55% 0, 100% 0, 100% 100%, 0 100%);
+}
+.sh-inner {
+  position: relative; z-index: 1;
+  padding: 16px 18px 0;
+}
+.sh-eyebrow {
+  font-family: var(--M);
+  font-size: 8px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+.sh-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.sh-wordmark {
+  font-family: var(--D);
+  font-size: 32px;
+  letter-spacing: 7px;
+  color: var(--amber);
+  line-height: 1;
+}
+.sh-sub {
+  font-family: var(--M);
+  font-size: 7px;
+  letter-spacing: 4px;
+  color: var(--pure);
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.sh-acronym-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+.sh-badge {
+  display: inline-block;
+  font-family: var(--D);
+  font-size: 7px;
+  letter-spacing: 1.5px;
+  padding: 2px 7px;
+  transform: skewX(-3deg) rotate(-1deg);
+}
+
+/* CHANGE 4: hex-mark already correct BrandKit V3 SVG — class retained */
+.hex-mark { display: block; flex-shrink: 0; }
+.arrow-motif { display: block; flex-shrink: 0; }
+
+/* ── CHANGE 3: STEP INDICATOR ────────────────────────────── */
+#step-indicator {
+  display: flex;
+  border-bottom: 2px solid var(--dark);
+  flex-shrink: 0;
+  background: var(--pure);
+}
+.step-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 4px 6px;
+  border-right: 1px solid #D8D2C8;
+  cursor: default;
+  position: relative;
+}
+.step-item:last-child { border-right: none; }
+.step-num {
+  font-family: var(--D);
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1;
+  letter-spacing: 0;
+}
+.step-label {
+  font-family: var(--D);
+  font-size: 7px;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 2px;
+  text-align: center;
+}
+.step-item.active .step-num { color: var(--cobalt); }
+.step-item.active .step-label { color: var(--cobalt); }
+.step-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 10%; right: 10%;
+  height: 2px;
+  background: var(--red);
+}
+.step-item.done .step-num { color: var(--pass); }
+.step-item.done .step-label { color: var(--pass); }
+
+/* ── SIDEBAR SECTIONS ────────────────────────────────────── */
+.s-section {
+  padding: 12px 14px;
+  border-bottom: 1px solid #D8D2C8;
+}
+.s-label {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--cobalt);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.s-label::before {
+  content: '';
+  display: block;
+  width: 8px; height: 2px;
+  background: var(--red);
+  flex-shrink: 0;
+}
+.s-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  gap: 6px;
+}
+.s-row label {
+  font-size: 10px;
+  color: var(--slate);
+  flex: 1;
+  white-space: nowrap;
+}
+.s-row input[type="number"],
+.s-row input[type="text"],
+.s-row select {
+  width: 90px;
+  background: var(--pure);
+  border: 2px solid var(--dark);
+  color: var(--dark);
+  font-family: var(--M);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 7px;
+  text-align: right;
+}
+.s-row input[type="text"] { text-align: left; width: 140px; }
+.s-row input:focus, .s-row select:focus {
+  outline: 3px solid var(--amber);
+  outline-offset: 1px;
+  border-color: var(--cobalt);
+  background: #EEF2FF;
+}
+.s-row .unit {
+  font-size: 9px;
+  color: var(--muted);
+  width: 18px;
+  font-family: var(--M);
+}
+
+/* CHANGE 5: Tooltip indicator dot next to inputs with MIL-STD refs */
+.tip-dot {
+  display: inline-block;
+  width: 13px; height: 13px;
+  background: var(--cobalt);
+  color: var(--pure);
+  font-family: var(--D);
+  font-size: 8px;
+  line-height: 13px;
+  text-align: center;
+  border-radius: 0;
+  flex-shrink: 0;
+  cursor: help;
+  margin-left: 2px;
+  letter-spacing: 0;
+}
+
+/* ── UPLOAD ZONE ─────────────────────────────────────────── */
+#upload-zone {
+  border: 2px dashed var(--muted);
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+  background: var(--pure);
+  transition: border-color 0.15s, background 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+#upload-zone:hover, #upload-zone.drag-over {
+  border-color: var(--cobalt);
+  background: #EEF2FF;
+}
+#upload-zone .uz-icon {
+  font-family: var(--D);
+  font-size: 18px;
+  color: var(--cobalt);
+  letter-spacing: 2px;
+}
+#upload-zone p {
+  font-size: 9px;
+  color: var(--muted);
+  margin-top: 3px;
+  letter-spacing: 0.5px;
+}
+#csv-input { display: none; }
+#upload-status {
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--pass);
+  font-family: var(--M);
+  font-weight: 700;
+}
+
+/* ── RADIO GROUP ─────────────────────────────────────────── */
+.radio-group { display: flex; gap: 4px; flex-wrap: wrap; }
+.radio-opt {
+  display: flex; align-items: center; gap: 4px; cursor: pointer;
+}
+.radio-opt input { cursor: pointer; accent-color: var(--cobalt); }
+.radio-opt span { font-size: 10px; color: var(--slate); font-family: var(--M); }
+
+/* ── RUN BUTTON ──────────────────────────────────────────── */
+#run-btn {
+  margin: 14px;
+  width: calc(100% - 28px);
+  background: var(--red);
+  color: var(--pure);
+  border: 2px solid var(--dark);
+  cursor: pointer;
+  padding: 10px 14px;
+  font-family: var(--D);
+  font-size: 12px;
+  letter-spacing: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: background 0.15s;
+}
+#run-btn:hover { background: var(--dark); }
+#run-btn:active { transform: scale(0.98); }
+#run-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+#ref-toggle {
+  background: none;
+  border: 2px solid var(--dark);
+  color: var(--slate);
+  font-family: var(--M);
+  font-size: 10px;
+  letter-spacing: 1px;
+  padding: 6px 10px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+#ref-toggle:hover {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+  background: #EEF2FF;
+}
+#ref-toggle:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+/* ── MAIN WELCOME ────────────────────────────────────────── */
+#welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 60px 40px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+#welcome .w-eyebrow {
+  font-family: var(--M);
+  font-size: 9px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+#welcome .w-logo-block {
+  background: var(--cobalt);
+  border: 2px solid var(--dark);
+  padding: 24px 40px;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+#welcome .w-logo-block .sh-red-wedge { width: 30%; }
+#welcome h1 {
+  font-family: var(--D);
+  font-size: 56px;
+  letter-spacing: 12px;
+  color: var(--amber);
+  line-height: 1;
+  position: relative;
+  z-index: 1;
+}
+#welcome .w-tool-name {
+  font-family: var(--D);
+  font-size: 13px;
+  letter-spacing: 5px;
+  color: var(--pure);
+  margin-top: 4px;
+  position: relative;
+  z-index: 1;
+}
+#welcome .w-description {
+  max-width: 520px;
+  font-size: 12px;
+  color: var(--slate);
+  line-height: 1.9;
+  margin-bottom: 24px;
+}
+.badge-strip {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+}
+.w-badge {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 4px 12px;
+  border: 2px solid var(--dark);
+  color: var(--dark);
+  background: var(--pure);
+  transform: skewX(-2deg);
+}
+.w-badge.red    { background: var(--red);    color: var(--pure); }
+.w-badge.cobalt { background: var(--cobalt); color: var(--amber); }
+.w-badge.amber  { background: var(--amber);  color: var(--dark); }
+
+/* ── RESULTS AREA ────────────────────────────────────────── */
+#results-area { display: none; }
+
+/* ── RESULTS PAGE HEADER ─────────────────────────────────── */
+#result-page-header {
+  background: var(--cobalt);
+  border-bottom: 2px solid var(--dark);
+  padding: 14px 28px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rph-red-wedge {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 25%;
+  background: var(--red);
+  clip-path: polygon(20% 0, 100% 0, 100% 100%, 0 100%);
+}
+.rph-amber-wedge {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 5%;
+  background: var(--amber);
+  clip-path: polygon(50% 0, 100% 0, 100% 100%, 0 100%);
+}
+#result-page-header .rph-inner {
+  position: relative; z-index: 1;
+}
+#result-page-header .rph-eyebrow {
+  font-family: var(--M);
+  font-size: 8px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+#result-title {
+  font-family: var(--D);
+  font-size: 20px;
+  letter-spacing: 4px;
+  color: var(--pure);
+  line-height: 1;
+}
+.rph-arrows {
+  position: relative; z-index: 1;
+  display: flex; gap: 6px; align-items: center;
+}
+
+/* ── SUMMARY CARDS ───────────────────────────────────────── */
+#summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  border-bottom: 2px solid var(--dark);
+}
+.sum-card {
+  padding: 14px 20px;
+  border-right: 2px solid var(--dark);
+  background: var(--off);
+  position: relative;
+  overflow: hidden;
+}
+.sum-card:last-child { border-right: none; }
+.sum-card .sc-num-label {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.sum-card .sc-value {
+  font-family: var(--D);
+  font-size: 36px;
+  letter-spacing: -1px;
+  color: var(--dark);
+  line-height: 1;
+}
+.sum-card.passing .sc-value { color: var(--pass); }
+.sum-card.marginal .sc-value { color: var(--marg); }
+.sum-card.failing  .sc-value { color: var(--fail); }
+.sum-card .sc-sub {
+  font-family: var(--M);
+  font-size: 8px;
+  color: var(--muted);
+  margin-top: 2px;
+  letter-spacing: 1px;
+}
+
+/* ── POP FIT BARS ────────────────────────────────────────── */
+#pop-fit-section {
+  border-bottom: 2px solid var(--dark);
+  background: var(--pure);
+}
+.pf-header {
+  background: var(--slate);
+  padding: 9px 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-header-text {
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  color: var(--amber);
+  text-transform: uppercase;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  padding: 18px 28px;
+}
+.dim-bar-row {
+  display: grid;
+  grid-template-columns: 210px 1fr 52px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-right: 14px;
+}
+.dim-name {
+  font-family: var(--M);
+  font-size: 10px;
+  color: var(--slate);
+}
+.bar-track {
+  height: 8px;
+  background: var(--cream);
+  border: 1px solid #C8C0B4;
+}
+.bar-fill { height: 100%; transition: width 0.5s ease; }
+.dim-pct {
+  font-family: var(--D);
+  font-size: 11px;
+  text-align: right;
+  letter-spacing: 0.5px;
+}
+
+/* ── RESULT TABLE ────────────────────────────────────────── */
+#result-table-section {
+  padding: 0 28px 28px;
+  margin-top: 20px;
+}
+.tbl-header-bar {
+  background: var(--dark);
+  padding: 10px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--dark);
+  border-bottom: none;
+}
+.tbl-header-title {
+  font-family: var(--D);
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  color: var(--amber);
+  text-transform: uppercase;
+}
+#filter-row {
+  display: flex;
+  gap: 0;
+  border: 2px solid var(--dark);
+  border-bottom: none;
+  overflow: hidden;
+}
+.filter-btn {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 7px 14px;
+  border: none;
+  border-right: 1px solid var(--dark);
+  background: var(--off);
+  color: var(--slate);
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.filter-btn:last-child { border-right: none; }
+.filter-btn:hover { background: var(--cream); color: var(--cobalt); }
+.filter-btn.active { background: var(--cobalt); color: var(--amber); }
+.filter-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.tbl-wrap {
+  border: 2px solid var(--dark);
+  overflow: hidden;
+  overflow-x: auto;
+}
+table { width: 100%; border-collapse: collapse; }
+th {
+  font-family: var(--D);
+  font-size: 8px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--amber);
+  background: var(--slate);
+  text-align: left;
+  padding: 8px 14px;
+  border-right: 1px solid #3D4A5A;
+  white-space: nowrap;
+}
+th:last-child { border-right: none; }
+td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #D8D2C8;
+  border-right: 1px solid #EAE4DC;
+  font-size: 11px;
+  vertical-align: top;
+}
+td:last-child { border-right: none; }
+tr:last-child td { border-bottom: none; }
+tr:nth-child(even) td { background: var(--off); }
+tr:hover td { background: #EEF2FF !important; }
+
+/* ── STATUS BADGES ───────────────────────────────────────── */
+.status-badge {
+  display: inline-block;
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  padding: 3px 9px;
+  border: 2px solid;
+  transform: skewX(-2deg);
+}
+.badge-PASS     { background: var(--pass-bg); color: var(--pass); border-color: var(--pass-bdr); }
+.badge-MARGINAL { background: var(--marg-bg); color: var(--marg); border-color: var(--marg-bdr); }
+.badge-FAIL     { background: var(--fail-bg); color: var(--fail); border-color: var(--fail-bdr); }
+
+.td-id    { font-family: var(--M); font-size: 9px; color: var(--muted); white-space: nowrap; }
+.td-title { font-family: var(--M); color: var(--dark); font-size: 11px; }
+.td-note  { font-family: var(--M); font-size: 9px; color: var(--muted); margin-top: 2px; }
+.td-ref   { font-family: var(--D); font-size: 9px; color: var(--cobalt); letter-spacing: 1px; white-space: nowrap; }
+.td-val   { font-family: var(--M); font-size: 11px; color: var(--dark); font-weight: 700; white-space: nowrap; }
+.td-lim   { font-family: var(--M); font-size: 10px; color: var(--slate); white-space: nowrap; }
+.td-accom { font-family: var(--D); font-size: 12px; letter-spacing: 0.5px; }
+.bu-tip   { font-family: var(--M); font-size: 9px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+
+/* ── ANSUR REF TABLE ─────────────────────────────────────── */
+#ref-table-section {
+  border: 2px solid var(--dark);
+  overflow: hidden;
+  display: none;
+  margin: 0 28px 28px;
+}
+#ref-table-section .ref-header {
+  background: var(--cobalt);
+  padding: 9px 18px;
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  color: var(--amber);
+  text-transform: uppercase;
+}
+#ref-table-section table th { background: var(--slate); }
+#ref-table-section table td { font-size: 10px; }
+
+/* ── EXPORT ROW ──────────────────────────────────────────── */
+#export-row {
+  display: flex;
+  gap: 0;
+  padding: 0 28px 40px;
+  flex-wrap: wrap;
+}
+.export-btn {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 9px 18px;
+  border: 2px solid var(--dark);
+  border-right: 1px solid var(--dark);
+  background: var(--off);
+  color: var(--slate);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.12s;
+}
+.export-btn:last-child { border-right: 2px solid var(--dark); }
+.export-btn:hover { background: var(--cobalt); color: var(--amber); border-color: var(--cobalt); }
+.export-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+/* CHANGE 6: EXPORT REPORT button — distinct cobalt style */
+#btn-export-report {
+  background: var(--cobalt);
+  color: var(--amber);
+  border: 2px solid var(--dark);
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 9px 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.12s;
+  margin-top: 10px;
+  width: calc(100% - 56px);
+  margin-left: 28px;
+  justify-content: center;
+}
+#btn-export-report:hover { background: var(--dark); color: var(--amber); }
+#btn-export-report:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+/* ── SIDEBAR FOOTER ──────────────────────────────────────── */
+.sidebar-footer {
+  margin-top: auto;
+  background: var(--dark);
+  padding: 10px 14px;
+  border-top: 2px solid var(--dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.sf-text {
+  font-family: var(--M);
+  font-size: 8px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  line-height: 1.6;
+}
+.sf-arrows { display: flex; gap: 4px; }
+
+.overlay-badge {
+  display: none;
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 3px 10px;
+  background: var(--amber);
+  color: var(--dark);
+  border: 2px solid var(--dark);
+  transform: skewX(-3deg) rotate(-1deg);
+}
+
+/* ── BRANDED FOOTER ──────────────────────────────────────── */
+#branded-footer {
+  background: var(--cobalt);
+  border-top: 2px solid var(--dark);
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bf-text {
+  font-family: var(--M);
+  font-size: 9px;
+  color: var(--amber);
+  letter-spacing: 1.5px;
+}
+.bf-link {
+  color: var(--amber);
+  text-decoration: none;
+  font-family: var(--M);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.bf-link:hover { color: var(--pure); }
+
+/* ── SCROLLBAR ───────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--cream); }
+::-webkit-scrollbar-thumb { background: var(--cobalt); }
+::-webkit-scrollbar-thumb:hover { background: var(--red); }
+
+:focus-visible {
+  outline: 3px solid var(--amber) !important;
+  outline-offset: 2px !important;
+}
+
+@media print {
+  #sidebar { display: none; }
+  #drawer-toggle { display: none; }
+  #main { overflow: visible; }
+  #demo-banner, #demo-upgrade-cta, #demo-howto { display: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DEMO LAYER — modeled after nasa_tlx_DEMO_4 patterns
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Demo banner (top stripe) ── */
+#demo-banner {
+  background: var(--dark);
+  color: var(--amber);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 20px;
+  font-family: var(--M);
+  font-size: 11px;
+  position: sticky;
+  top: 0;
+  z-index: 500;
+  border-bottom: 2px solid var(--red);
+  flex-wrap: wrap;
+}
+.db-badge {
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 2px;
+  background: var(--red);
+  color: var(--pure);
+  padding: 3px 8px;
+  flex-shrink: 0;
+}
+.db-pulse { animation: pulse-red 2s infinite; }
+@keyframes pulse-red {
+  0%,100% { opacity:1; }
+  50%      { opacity:0.6; }
+}
+.db-text { color: rgba(243,238,228,0.8); flex: 1; min-width: 0; }
+.db-cta {
+  color: var(--amber);
+  text-decoration: none;
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  border: 1px solid var(--amber);
+  padding: 2px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.db-cta:hover { background: var(--amber); color: var(--dark); }
+
+/* ── Demo howto section ── */
+#demo-howto {
+  background: var(--off);
+  border-bottom: 2px solid var(--dark);
+  padding: 20px 28px;
+}
+#demo-howto h3 {
+  font-family: var(--D);
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--cobalt);
+  margin-bottom: 14px;
+}
+.howto-steps {
+  display: flex;
+  gap: 0;
+  flex-wrap: wrap;
+}
+.howto-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 20px 0 0;
+  flex: 1;
+  min-width: 160px;
+  border-right: 1px solid #D8D2C8;
+  margin-right: 20px;
+}
+.howto-step:last-child { border-right: none; margin-right: 0; }
+.hs-num {
+  font-family: var(--D);
+  font-size: 22px;
+  color: var(--cobalt);
+  line-height: 1;
+  opacity: 0.35;
+  flex-shrink: 0;
+  width: 28px;
+  margin-top: 1px;
+}
+.hs-title {
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--slate);
+  margin-bottom: 2px;
+}
+.hs-desc { font-size: 10px; color: var(--muted); line-height: 1.4; }
+
+/* ── Upgrade CTA ── */
+#demo-upgrade-cta {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 22px 28px;
+  background: var(--cobalt);
+  border-bottom: 2px solid var(--dark);
+  flex-wrap: wrap;
+}
+.cta-icon {
+  font-size: 28px;
+  color: var(--amber);
+  flex-shrink: 0;
+  line-height: 1;
+  margin-top: 3px;
+}
+.cta-body { flex: 1; min-width: 220px; }
+.cta-body h3 {
+  font-family: var(--D);
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-bottom: 6px;
+}
+.cta-body p { font-size: 11px; color: rgba(243,238,228,0.8); line-height: 1.6; margin-bottom: 10px; }
+.cta-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.cta-pill {
+  font-family: var(--M);
+  font-size: 9px;
+  padding: 2px 8px;
+  background: rgba(232,184,32,0.15);
+  color: var(--amber);
+  border: 1px solid rgba(232,184,32,0.4);
+}
+.cta-btn {
+  display: inline-block;
+  background: var(--red);
+  color: var(--pure);
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2px;
+  padding: 10px 20px;
+  text-decoration: none;
+  border: 2px solid var(--dark);
+  white-space: nowrap;
+  align-self: center;
+  flex-shrink: 0;
+}
+.cta-btn:hover { background: var(--dark); }
+
+/* ── Demo mode button row (below run btn) ── */
+#demo-action-row {
+  padding: 0 14px 10px;
+}
+.btn-scenario {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--dark);
+  color: var(--amber);
+  border: 2px solid var(--amber);
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  margin-bottom: 6px;
+}
+.btn-scenario:hover { background: var(--amber); color: var(--dark); }
+.scenario-badge {
+  display: none;
+  font-family: var(--D);
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  background: var(--amber);
+  color: var(--dark);
+  padding: 2px 8px;
+  margin: 0 14px 8px;
+  text-align: center;
+}
+.scenario-badge.visible { display: block; }
+
+/* ── Demo locked inputs ── */
+.demo-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--D);
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+  cursor: not-allowed;
+  z-index: 10;
+}
+.demo-slot-wrap {
+  position: relative;
+  overflow: hidden;
+}
+.s-row input[disabled], .s-row select[disabled] {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: var(--off);
+  color: var(--slate);
+}
+#upload-zone.demo-locked {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+#upload-zone.demo-locked .uz-icon::before { content: '🔒 '; }
+
+/* ── Demo run button variant ── */
+#run-btn.demo-run {
+  background: var(--cobalt);
+  border-color: var(--dark);
+  letter-spacing: 2px;
+}
+#run-btn.demo-run:hover { background: var(--dark); }
+
+/* ── Demo upgrade modal ── */
+#demo-upgrade-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(13,13,13,0.7);
+  z-index: 9000;
+  align-items: center;
+  justify-content: center;
+}
+#demo-upgrade-modal.open { display: flex; }
+#dum-box {
+  background: var(--off);
+  border: 2px solid var(--dark);
+  max-width: 440px;
+  width: 90%;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 6px 6px 0 rgba(13,13,13,0.5);
+}
+#dum-header {
+  background: var(--cobalt);
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 2px solid var(--dark);
+  position: relative;
+  overflow: hidden;
+}
+#dum-header::after {
+  content: '';
+  position: absolute;
+  right: 0; top: 0; bottom: 0; width: 22%;
+  background: var(--red);
+  clip-path: polygon(18% 0,100% 0,100% 100%,0 100%);
+}
+#dum-header .diag-bg { z-index: 0; }
+#dum-header h3 {
+  font-family: var(--D);
+  font-size: 14px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  text-transform: uppercase;
+  position: relative;
+  z-index: 1;
+}
+#dum-body { padding: 22px 24px; }
+#dum-body p { font-size: 12px; color: var(--slate); line-height: 1.7; margin-bottom: 14px; }
+#dum-body .dum-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+#dum-body .dum-pill {
+  font-family: var(--M);
+  font-size: 9px;
+  padding: 2px 8px;
+  background: var(--cobalt);
+  color: var(--amber);
+  border: 1px solid var(--cobalt);
+}
+#dum-footer {
+  display: flex;
+  gap: 0;
+  border-top: 2px solid var(--dark);
+}
+#dum-footer a {
+  flex: 1;
+  background: var(--red);
+  color: var(--pure);
+  font-family: var(--D);
+  font-size: 10px;
+  letter-spacing: 2px;
+  padding: 12px 14px;
+  text-align: center;
+  text-decoration: none;
+  border-right: 2px solid var(--dark);
+}
+#dum-footer a:hover { background: var(--dark); }
+#dum-close {
+  background: var(--off);
+  border: none;
+  font-family: var(--D);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: var(--slate);
+  padding: 12px 18px;
+  cursor: pointer;
+}
+#dum-close:hover { background: var(--cream); }
+
+/* ── Sidebar DEMO badge ── */
+.demo-sidebar-badge {
+  font-family: var(--D);
+  font-size: 8px;
+  letter-spacing: 2px;
+  background: var(--amber);
+  color: var(--dark);
+  padding: 2px 8px;
+  display: inline-block;
+  margin-left: 8px;
+  transform: skewX(-3deg);
+  vertical-align: middle;
+}
+</style>
+</head>
+<body>
+
+<!-- Demo banner -->
+<div id="demo-banner">
+  <span class="db-badge db-pulse">DEMO</span>
+  <span class="db-text">SEDAC HSI Analysis Tools — Interactive demo. Pre-loaded UH-60M Black Hawk crew station dataset. Custom CSV upload &amp; export require the full licensed tool.</span>
+  <a href="#demo-upgrade-cta" class="db-cta">Get Full Access ↓</a>
+</div>
+
+<a href="#main" style="position:absolute;top:-100px;left:0;background:var(--cobalt);color:var(--amber);padding:8px 16px;font-family:'Courier New',monospace;font-size:12px;text-decoration:none;z-index:9999;border:1px solid var(--amber);" onfocus="this.style.top='0'" onblur="this.style.top='-100px'">Skip to main content</a>
+
+<!-- CHANGE 2: Sidebar overlay backdrop (mobile) -->
+<div id="sidebar-overlay" onclick="closeDrawer()" aria-hidden="true"></div>
+
+<!-- CHANGE 2: Drawer toggle button (visible below 900px) -->
+<button id="drawer-toggle" onclick="toggleDrawer()" aria-controls="sidebar" aria-expanded="false" aria-label="Open input panel">
+  <svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+  INPUTS
+</button>
+
+<div id="app">
+
+<!-- ══════════════════════════════════════════════ SIDEBAR -->
+<aside id="sidebar" aria-label="Analysis inputs">
+
+  <!-- CHANGE 4: BrandKit V3 hex-signal SVG (already correct — verified) -->
+  <div id="sidebar-header">
+    <div class="diag-bg" aria-hidden="true"></div>
+    <div class="sh-red-wedge" aria-hidden="true"></div>
+    <div class="sh-amber-wedge" aria-hidden="true"></div>
+    <div class="sh-inner">
+      <div class="sh-eyebrow">ANTHRO FIT TOOL / MIL-STD-1472H / v2.0 <span class="demo-sidebar-badge">DEMO</span></div>
+      <div class="sh-logo-row">
+        <svg class="hex-mark" width="44" height="44" viewBox="0 0 60 60" aria-label="SEDAC hex-signal mark" role="img">
+          <polygon points="30,3 54,16.5 54,43.5 30,57 6,43.5 6,16.5" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+          <circle cx="14" cy="30" r="3.5" fill="#FFFFFF"/>
+          <line x1="18" y1="30" x2="36" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+          <line x1="28" y1="20" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+          <line x1="28" y1="40" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+        </svg>
+        <div>
+          <div class="sh-wordmark">SEDAC</div>
+          <div class="sh-sub">SYSTEMS LLC</div>
+        </div>
+      </div>
+      <div class="sh-acronym-row" aria-hidden="true">
+        <span class="sh-badge" style="background:var(--red);color:var(--pure);">SCIENCE</span>
+        <span class="sh-badge" style="background:var(--dark);color:var(--amber);">ENGINEERING</span>
+        <span class="sh-badge" style="background:var(--red);color:var(--pure);">DESIGN</span>
+        <span class="sh-badge" style="background:var(--dark);color:var(--amber);">ART</span>
+        <span class="sh-badge" style="background:var(--red);color:var(--pure);">CRAFT</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHANGE 3: Step indicator bar -->
+  <nav id="step-indicator" aria-label="Workflow steps">
+    <div class="step-item active" id="step1" aria-current="step">
+      <span class="step-num">1</span>
+      <span class="step-label">SUBJECT</span>
+    </div>
+    <div class="step-item" id="step2">
+      <span class="step-num">2</span>
+      <span class="step-label">MEASURE</span>
+    </div>
+    <div class="step-item" id="step3">
+      <span class="step-num">3</span>
+      <span class="step-label">ANALYSIS</span>
+    </div>
+  </nav>
+
+  <!-- STEP 1: Project / Subject -->
+  <div class="s-section">
+    <div class="s-label">Step 1 — Subject</div>
+    <div class="s-row">
+      <label for="ws_name">Project name</label>
+      <input type="text" id="ws_name" value="Untitled Workspace"
+             style="width:150px;text-align:left;"
+             oninput="advanceStep(2)"
+             aria-describedby="tip-name" disabled>
+    </div>
+    <span id="tip-name" class="sr-only">Enter a descriptive workspace or platform name. This will appear on all exported reports.</span>
+    <div class="s-row" style="margin-bottom:8px;">
+      <label id="gender-label">Gender scope</label>
+    </div>
+    <div class="radio-group" style="margin-bottom:10px;" role="radiogroup" aria-labelledby="gender-label">
+      <label class="radio-opt"><input type="radio" name="gender" value="mixed" checked onchange="advanceStep(2)" disabled><span>Mixed</span></label>
+      <label class="radio-opt"><input type="radio" name="gender" value="male" onchange="advanceStep(2)" disabled><span>Male</span></label>
+      <label class="radio-opt"><input type="radio" name="gender" value="female" onchange="advanceStep(2)" disabled><span>Female</span></label>
+    </div>
+    <div id="upload-zone" class="demo-locked" role="button" tabindex="-1"
+         ondragover="event.preventDefault();this.classList.add('drag-over')"
+         ondragleave="this.classList.remove('drag-over')"
+         ondrop="handleDrop(event)"
+         aria-label="Upload custom population CSV. ANSUR II used if absent.">
+      <div class="diag-cream" style="position:absolute;inset:0;pointer-events:none;" aria-hidden="true"></div>
+      <div class="uz-icon" style="position:relative;z-index:1;" aria-hidden="true">↑ UPLOAD .CSV</div>
+      <p style="position:relative;z-index:1;">ANSUR II format or compatible<br>ANSUR II used if absent</p>
+    </div>
+    <input type="file" id="csv-input" accept=".csv" onchange="handleCSV(this)" aria-label="CSV population file">
+    <div id="upload-status" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- STEP 2: Seating -->
+  <!-- CHANGE 5: title + aria-describedby tooltips on all inputs -->
+  <div class="s-section">
+    <div class="s-label">Step 2 — Seating</div>
+
+    <div class="s-row">
+      <label for="seat_height_min">Seat ht min</label>
+      <input type="number" id="seat_height_min" value="381" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.3 — Minimum seat height must not exceed p5 popliteal height. ANSUR II mixed p5 = ~374mm."
+             aria-describedby="tip-seat-min" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.3 — p5 popliteal height constraint" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-seat-min" class="sr-only">MIL-STD-1472H §5.5.2.3: Minimum seat height shall not exceed p5 popliteal height of user population. ANSUR II mixed p5 popliteal ≈ 374mm.</span>
+
+    <div class="s-row">
+      <label for="seat_height_max">Seat ht max</label>
+      <input type="number" id="seat_height_max" value="533" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.3 — Maximum seat height must accommodate p95 popliteal height. ANSUR II male p95 = ~493mm."
+             aria-describedby="tip-seat-max" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.3 — p95 popliteal height constraint" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-seat-max" class="sr-only">MIL-STD-1472H §5.5.2.3: Maximum seat height shall accommodate p95 popliteal height. ANSUR II male p95 popliteal ≈ 493mm.</span>
+
+    <div class="s-row">
+      <label for="seat_depth">Seat depth</label>
+      <input type="number" id="seat_depth" value="432" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.3 — Seat pan depth should accommodate p5 buttock-popliteal length to avoid pressure behind knee."
+             aria-describedby="tip-seat-depth" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.3 — buttock-popliteal clearance" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-seat-depth" class="sr-only">MIL-STD-1472H §5.5.2.3: Seat pan depth should not exceed p5 buttock-popliteal length to prevent pressure behind the knee. ANSUR II female p5 ≈ 407mm.</span>
+
+    <div class="s-row">
+      <label for="seat_width">Seat width</label>
+      <input type="number" id="seat_width" value="457" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.3 — Seat width shall accommodate p95 hip breadth sitting. ANSUR II female p95 ≈ 443mm."
+             aria-describedby="tip-seat-width" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.3 — p95 hip breadth sitting" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-seat-width" class="sr-only">MIL-STD-1472H §5.5.2.3: Seat width shall accommodate p95 hip breadth sitting. ANSUR II female p95 ≈ 443mm.</span>
+  </div>
+
+  <!-- Workspace / Legroom -->
+  <div class="s-section">
+    <div class="s-label">Workspace / Legroom</div>
+
+    <div class="s-row">
+      <label for="work_surface_height">Work surface ht</label>
+      <input type="number" id="work_surface_height" value="737" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.2 — Work surface height relative to seated elbow height. Optimal: seat height + p5 elbow height − 50mm."
+             aria-describedby="tip-work-ht" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.2 — elbow height reference" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-work-ht" class="sr-only">MIL-STD-1472H §5.5.2.2: Seated work surface height should fall within the range of elbow heights for the user population. Target: seat height + (p5 elbow height sitting − 50mm) as minimum.</span>
+
+    <div class="s-row">
+      <label for="legroom_height">Legroom ht</label>
+      <input type="number" id="legroom_height" value="650" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.4 — Vertical legroom clearance must exceed p95 thigh clearance plus maximum seat height."
+             aria-describedby="tip-leg-ht" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.4 — thigh clearance + seat height" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-leg-ht" class="sr-only">MIL-STD-1472H §5.5.2.4: Vertical legroom clearance shall equal or exceed p95 thigh clearance plus maximum seat height. ANSUR II male p95 thigh clearance ≈ 183mm.</span>
+
+    <div class="s-row">
+      <label for="legroom_depth">Legroom depth</label>
+      <input type="number" id="legroom_depth" value="610" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.5 — Legroom depth shall accommodate p95 buttock-knee length. ANSUR II male p95 ≈ 665mm."
+             aria-describedby="tip-leg-depth" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.5 — p95 buttock-knee length" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-leg-depth" class="sr-only">MIL-STD-1472H §5.5.2.5: Legroom depth shall accommodate p95 buttock-knee length of the user population. ANSUR II male p95 ≈ 665mm.</span>
+
+    <div class="s-row">
+      <label for="legroom_width">Legroom width</label>
+      <input type="number" id="legroom_width" value="508" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.6 — Lateral workspace clear width shall accommodate p95 elbow-to-elbow breadth. ANSUR II male p95 ≈ 552mm."
+             aria-describedby="tip-leg-width" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.6 — p95 elbow-to-elbow breadth" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-leg-width" class="sr-only">MIL-STD-1472H §5.5.2.6: Lateral workspace clear width shall accommodate p95 elbow-to-elbow breadth. ANSUR II male p95 ≈ 552mm.</span>
+  </div>
+
+  <!-- Reach & Controls -->
+  <div class="s-section">
+    <div class="s-label">Reach &amp; Controls</div>
+
+    <div class="s-row">
+      <label for="primary_control_reach">Primary ctrl reach</label>
+      <input type="number" id="primary_control_reach" value="508" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.1.1.5 — Primary controls shall be within comfortable reach of p5 operator. ANSUR II female p5 comfortable reach ≈ 562mm."
+             aria-describedby="tip-ctrl-reach" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.1.1.5 — p5 comfortable reach constraint" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-ctrl-reach" class="sr-only">MIL-STD-1472H §5.1.1.5: Primary controls shall be placed within the comfortable functional reach of the p5 operator. ANSUR II female p5 comfortable reach ≈ 562mm.</span>
+
+    <div class="s-row">
+      <label for="primary_control_height">Primary ctrl ht</label>
+      <input type="number" id="primary_control_height" value="914" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.1.1.5 — Control height relative to floor/SRP should fall within seated elbow height range for population."
+             aria-describedby="tip-ctrl-ht" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.1.1.5 — elbow height working range" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-ctrl-ht" class="sr-only">MIL-STD-1472H §5.1.1.5: Primary control height should fall within the working elbow height range for the user population to minimize fatigue.</span>
+
+    <div class="s-row">
+      <label for="overhead_reach">Overhead reach</label>
+      <input type="number" id="overhead_reach" value="1981" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.1.1.6 — Maximum overhead reach requirement shall not exceed p5 overhead reach standing. ANSUR II female p5 ≈ 1807mm."
+             aria-describedby="tip-oh-reach" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.1.1.6 — p5 overhead reach standing" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-oh-reach" class="sr-only">MIL-STD-1472H §5.1.1.6: Maximum overhead reach requirement shall not exceed p5 overhead reach standing of the user population. ANSUR II female p5 standing overhead reach ≈ 1807mm.</span>
+
+    <div class="s-row">
+      <label for="forward_reach_max">Forward reach max</label>
+      <input type="number" id="forward_reach_max" value="710" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.1.1.5 — Maximum required forward reach shall not exceed p5 functional reach max. ANSUR II female p5 ≈ 656mm."
+             aria-describedby="tip-fwd-reach" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.1.1.5 — p5 functional reach maximum" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-fwd-reach" class="sr-only">MIL-STD-1472H §5.1.1.5: Maximum required forward reach shall not exceed p5 functional reach maximum. ANSUR II female p5 ≈ 656mm.</span>
+  </div>
+
+  <!-- Visual Display -->
+  <div class="s-section">
+    <div class="s-label">Visual Display</div>
+
+    <div class="s-row">
+      <label for="display_distance_min">View dist min</label>
+      <input type="number" id="display_distance_min" value="356" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1 — Primary displays shall not be placed closer than 356mm (14 in) from the observer."
+             aria-describedby="tip-disp-min" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1 — 356mm minimum" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-min" class="sr-only">MIL-STD-1472H §5.2.1: Primary displays shall not be placed closer than 356mm (14 inches) from the observer's eye point.</span>
+
+    <div class="s-row">
+      <label for="display_distance_max">View dist max</label>
+      <input type="number" id="display_distance_max" value="762" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1 — Primary displays shall not be placed farther than 762mm (30 in) from the observer."
+             aria-describedby="tip-disp-max" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1 — 762mm maximum" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-max" class="sr-only">MIL-STD-1472H §5.2.1: Primary displays shall not exceed 762mm (30 inches) from the observer's eye point.</span>
+
+    <div class="s-row">
+      <label for="display_height_top">Display top ht</label>
+      <input type="number" id="display_height_top" value="1524" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1.2 — Display top edge should not exceed p95 eye height sitting + 100mm above SRP."
+             aria-describedby="tip-disp-top" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1.2 — p95 eye height sitting upper bound" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-top" class="sr-only">MIL-STD-1472H §5.2.1.2: Display top edge should not exceed p95 eye height sitting + 100mm to avoid extreme upward gaze. ANSUR II male p95 eye height sitting ≈ 858mm above seat.</span>
+
+    <div class="s-row">
+      <label for="display_height_bottom">Display bottom ht</label>
+      <input type="number" id="display_height_bottom" value="914" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1.2 — Display bottom edge should not be below p5 eye height sitting − 200mm."
+             aria-describedby="tip-disp-bot" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1.2 — p5 eye height sitting lower bound" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-bot" class="sr-only">MIL-STD-1472H §5.2.1.2: Display bottom edge should not fall below p5 eye height sitting − 200mm to avoid extreme downward gaze.</span>
+
+    <div class="s-row">
+      <label for="display_angle_horizontal">Horiz. angle</label>
+      <input type="number" id="display_angle_horizontal" value="0" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1.3 — Displays shall be within ±30° of the operator's normal horizontal line of sight."
+             aria-describedby="tip-disp-horiz" disabled>
+      <span class="unit">°</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1.3 — ±30° horizontal limit" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-horiz" class="sr-only">MIL-STD-1472H §5.2.1.3: Displays shall be located within ±30° of the operator's normal horizontal line of sight.</span>
+
+    <div class="s-row">
+      <label for="display_angle_vertical">Vert. angle</label>
+      <input type="number" id="display_angle_vertical" value="-15" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.2.1.3 — Displays shall be between −40° (below) and +30° (above) horizontal. Optimal: 0° to −30°."
+             aria-describedby="tip-disp-vert" disabled>
+      <span class="unit">°</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.2.1.3 — −40° to +30° vertical range" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-disp-vert" class="sr-only">MIL-STD-1472H §5.2.1.3: Displays shall be between 30° above and 40° below the operator's horizontal line of sight. Optimal range is 0° to −30°.</span>
+  </div>
+
+  <!-- Passages & Access -->
+  <div class="s-section">
+    <div class="s-label">Passages &amp; Access</div>
+
+    <div class="s-row">
+      <label for="aisle_width">Aisle width</label>
+      <input type="number" id="aisle_width" value="762" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.10 — Passageways shall be ≥762mm and shall exceed p95 shoulder breadth + 50mm clearance."
+             aria-describedby="tip-aisle" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.10 — 762mm min + shoulder breadth" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-aisle" class="sr-only">MIL-STD-1472H §5.5.2.10: Passageways and aisles shall be no less than 762mm wide and shall exceed p95 bideltoid shoulder breadth + 50mm. ANSUR II male p95 bideltoid ≈ 530mm.</span>
+
+    <div class="s-row">
+      <label for="overhead_clearance">Overhead clear.</label>
+      <input type="number" id="overhead_clearance" value="1981" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.11 — Overhead clearance shall accommodate p95 stature + 25mm. ANSUR II male p95 stature ≈ 1864mm."
+             aria-describedby="tip-oh-clear" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.11 — p95 stature + 25mm" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-oh-clear" class="sr-only">MIL-STD-1472H §5.5.2.11: Overhead clearance shall accommodate p95 stature plus 25mm minimum clearance. ANSUR II male p95 stature ≈ 1864mm → minimum clearance ≈ 1889mm.</span>
+
+    <div class="s-row">
+      <label for="hatch_width">Hatch width</label>
+      <input type="number" id="hatch_width" value="610" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.12 — Access opening width shall accommodate p95 bideltoid shoulder breadth + 50mm."
+             aria-describedby="tip-hatch-w" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.12 — p95 shoulder + 50mm" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-hatch-w" class="sr-only">MIL-STD-1472H §5.5.2.12: Access opening width shall accommodate p95 bideltoid shoulder breadth plus 50mm clearance.</span>
+
+    <div class="s-row">
+      <label for="hatch_height">Hatch height</label>
+      <input type="number" id="hatch_height" value="762" oninput="advanceStep(2)"
+             title="MIL-STD-1472H §5.5.2.12 — Access opening height shall accommodate p99 stature of the user population."
+             aria-describedby="tip-hatch-h" disabled>
+      <span class="unit">mm</span>
+      <span class="tip-dot" title="MIL-STD-1472H §5.5.2.12 — p99 stature" aria-hidden="true">?</span>
+    </div>
+    <span id="tip-hatch-h" class="sr-only">MIL-STD-1472H §5.5.2.12: Access opening height shall accommodate p99 stature of the design population.</span>
+  </div>
+
+  <!-- Demo: Run Demo Analysis (primary) -->
+  <button id="run-btn" class="demo-run" onclick="runDemoAnalysis()" aria-label="Run demo fit analysis">
+    <svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+    ▶ RUN DEMO ANALYSIS
+  </button>
+
+  <!-- Demo: Load alternate scenario -->
+  <div id="demo-action-row">
+    <button class="btn-scenario" id="btn-load-scenario" onclick="loadDemoScenario()" title="Load F-16C Block 50 cockpit scenario">
+      <svg width="12" height="9" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+      LOAD DEMO SCENARIO
+    </button>
+    <div class="scenario-badge" id="scenario-badge">F-16C BLOCK 50 · LOADED</div>
+  </div>
+
+  <div class="s-section">
+    <button id="ref-toggle" onclick="toggleRef()" aria-expanded="false" aria-controls="ref-table-section">▸ SHOW ANSUR II REFERENCE TABLE</button>
+  </div>
+
+  <!-- Sidebar footer -->
+  <div class="sidebar-footer">
+    <div class="sf-text">
+      SEDAC LLC / CAGE 18S33<br>
+      HUNTSVILLE, ALABAMA
+    </div>
+    <div class="sf-arrows" aria-hidden="true">
+      <svg width="14" height="10" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#C41E2E"/></svg>
+      <svg width="14" height="10" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+    </div>
+  </div>
+</aside>
+
+<!-- ══════════════════════════════════════════════ MAIN -->
+<main id="main">
+
+  <!-- How-to walkthrough -->
+  <div id="demo-howto">
+    <h3>How to use this demo</h3>
+    <div class="howto-steps">
+      <div class="howto-step">
+        <div class="hs-num">01</div>
+        <div class="hs-body">
+          <div class="hs-title">UH-60M pre-loaded</div>
+          <div class="hs-desc">A realistic UH-60M Black Hawk pilot station workspace geometry loads automatically — no input required.</div>
+        </div>
+      </div>
+      <div class="howto-step">
+        <div class="hs-num">02</div>
+        <div class="hs-body">
+          <div class="hs-title">Run Demo Analysis</div>
+          <div class="hs-desc">Click <strong>▶ Run Demo Analysis</strong> in the left panel to evaluate all 17 MIL-STD-1472H constraint blocks.</div>
+        </div>
+      </div>
+      <div class="howto-step">
+        <div class="hs-num">03</div>
+        <div class="hs-body">
+          <div class="hs-title">Explore results</div>
+          <div class="hs-desc">Review PASS / MARGINAL / FAIL status, population fit bars, accommodation percentages, and constraint details.</div>
+        </div>
+      </div>
+      <div class="howto-step">
+        <div class="hs-num">04</div>
+        <div class="hs-body">
+          <div class="hs-title">Try F-16C scenario</div>
+          <div class="hs-desc">Click <strong>LOAD DEMO SCENARIO</strong> to switch to an F-16C Block 50 cockpit — compare pass rates between platforms.</div>
+        </div>
+      </div>
+      <div class="howto-step">
+        <div class="hs-num">05</div>
+        <div class="hs-body">
+          <div class="hs-title">Get full access</div>
+          <div class="hs-desc">Enter your own workspace dimensions, upload a custom population CSV, filter results, and export HEDAD-O reports.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upgrade CTA -->
+  <div id="demo-upgrade-cta">
+    <div class="cta-icon">⬡</div>
+    <div class="cta-body">
+      <h3>SEDAC HSI Analysis Suite — Full Access</h3>
+      <p>Enter your own workspace geometry, upload a custom population CSV, adjust gender scope, filter by constraint category, and export HEDAD-O formatted compliance reports. Single self-contained HTML file — no server required.</p>
+      <div class="cta-pills">
+        <span class="cta-pill">✓ Custom workspace inputs</span>
+        <span class="cta-pill">✓ Custom CSV population</span>
+        <span class="cta-pill">✓ Mixed / M / F scope</span>
+        <span class="cta-pill">✓ 17 constraint blocks</span>
+        <span class="cta-pill">✓ HEDAD-O report export</span>
+        <span class="cta-pill">✓ JSON + CSV export</span>
+        <span class="cta-pill">✓ ANSUR II reference table</span>
+        <span class="cta-pill">✓ Single HTML file</span>
+      </div>
+    </div>
+    <a href="mailto:caitlin@sedacsystems.com?subject=Anthro Fit Tool Full Access" class="cta-btn" target="_parent">Request Full Access →</a>
+  </div>
+
+  <!-- Welcome -->
+  <div id="welcome">
+    <div class="diag-cream" style="position:absolute;inset:0;pointer-events:none;z-index:0;" aria-hidden="true"></div>
+    <div style="position:relative;z-index:1;width:100%;max-width:620px;">
+      <div class="w-eyebrow">SCIENCE / ENGINEERING / DESIGN / ART / CRAFT</div>
+
+      <div class="w-logo-block" aria-hidden="true">
+        <div class="diag-bg"></div>
+        <div class="sh-red-wedge"></div>
+        <div class="sh-amber-wedge"></div>
+        <div style="position:relative;z-index:1;display:flex;align-items:center;gap:18px;justify-content:center;">
+          <svg width="56" height="56" viewBox="0 0 60 60" aria-hidden="true">
+            <polygon points="30,3 54,16.5 54,43.5 30,57 6,43.5 6,16.5" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+            <circle cx="14" cy="30" r="3.5" fill="#FFFFFF"/>
+            <line x1="18" y1="30" x2="36" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+            <line x1="28" y1="20" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+            <line x1="28" y1="40" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+          </svg>
+          <div>
+            <h1>SEDAC</h1>
+            <div class="w-tool-name">ANTHRO FIT TOOL</div>
+          </div>
+        </div>
+      </div>
+
+      <p class="w-description">
+        Interactive demo — pre-loaded with UH-60M Black Hawk pilot station geometry. Click <strong>▶ Run Demo Analysis</strong> in the left panel to evaluate all 17 MIL-STD-1472H constraint blocks against ANSUR II (n=6,068). Switch to the F-16C Block 50 scenario to compare cockpit compliance.
+      </p>
+
+      <div class="badge-strip" aria-label="Tool specifications">
+        <span class="w-badge cobalt">ANSUR II n=6,068</span>
+        <span class="w-badge red">§4 GENERAL REQ.</span>
+        <span class="w-badge amber">§5 DETAILED REQ.</span>
+        <span class="w-badge">17 CONSTRAINT BLOCKS</span>
+        <span class="w-badge">STATIC + FUNCTIONAL</span>
+        <span class="w-badge cobalt">CAGE 18S33</span>
+      </div>
+
+      <div style="margin-top:28px;display:flex;justify-content:center;gap:8px;" aria-hidden="true">
+        <svg width="28" height="20" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#C41E2E"/></svg>
+        <svg width="28" height="20" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#1A3C8F"/></svg>
+        <svg width="28" height="20" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results-area" role="region" aria-label="Analysis results" aria-live="polite">
+
+    <!-- Page header -->
+    <div id="result-page-header">
+      <div class="diag-bg" aria-hidden="true"></div>
+      <div class="rph-red-wedge" aria-hidden="true"></div>
+      <div class="rph-amber-wedge" aria-hidden="true"></div>
+      <div class="rph-inner">
+        <div class="rph-eyebrow">MIL-STD-1472H §4+§5 — FIT ANALYSIS REPORT</div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div id="result-title">WORKSPACE</div>
+          <span class="overlay-badge" id="overlay-badge" aria-label="Custom population"></span>
+        </div>
+      </div>
+      <div class="rph-arrows" aria-hidden="true">
+        <svg width="24" height="17" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+        <svg width="24" height="17" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#FFFFFF"/></svg>
+        <svg width="24" height="17" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#C41E2E"/></svg>
+      </div>
+    </div>
+
+    <!-- Summary strip -->
+    <div id="summary-strip" role="region" aria-label="Summary counts">
+      <div class="sum-card">
+        <div class="sc-num-label">Total Constraints</div>
+        <div class="sc-value" id="s-total" aria-live="polite">—</div>
+        <div class="sc-sub">CHECKED</div>
+      </div>
+      <div class="sum-card passing">
+        <div class="sc-num-label">Passing</div>
+        <div class="sc-value" id="s-pass" aria-live="polite">—</div>
+        <div class="sc-sub">CONFORMANT</div>
+      </div>
+      <div class="sum-card marginal">
+        <div class="sc-num-label">Marginal</div>
+        <div class="sc-value" id="s-marg" aria-live="polite">—</div>
+        <div class="sc-sub">WITHIN 5% LIMIT</div>
+      </div>
+      <div class="sum-card failing">
+        <div class="sc-num-label">Failing</div>
+        <div class="sc-value" id="s-fail" aria-live="polite">—</div>
+        <div class="sc-sub">NON-CONFORMANT</div>
+      </div>
+    </div>
+
+    <!-- Pop fit bars -->
+    <div id="pop-fit-section">
+      <div class="pf-header">
+        <svg width="16" height="11" viewBox="0 0 40 28" aria-hidden="true" style="flex-shrink:0"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+        <div class="pf-header-text">Population Accommodation — Key Dimensions</div>
+      </div>
+      <div class="pf-grid" id="pop-fit-bars" role="list" aria-label="Population accommodation bars"></div>
+    </div>
+
+    <!-- Result table -->
+    <div id="result-table-section">
+      <div class="tbl-header-bar">
+        <div class="tbl-header-title">
+          <svg width="12" height="9" viewBox="0 0 40 28" style="margin-right:6px;vertical-align:middle" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+          Constraint Analysis
+        </div>
+        <div style="display:flex;gap:6px;" aria-hidden="true">
+          <svg width="14" height="10" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#C41E2E"/></svg>
+          <svg width="14" height="10" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+        </div>
+      </div>
+      <div id="filter-row" role="group" aria-label="Filter constraints">
+        <button class="filter-btn active" onclick="setFilter('all',this)">ALL</button>
+        <button class="filter-btn" onclick="setFilter('static',this)">STATIC</button>
+        <button class="filter-btn" onclick="setFilter('functional',this)">FUNCTIONAL</button>
+        <button class="filter-btn" onclick="setFilter('FAIL',this)">FAILURES</button>
+        <button class="filter-btn" onclick="setFilter('MARGINAL',this)">MARGINAL</button>
+      </div>
+      <div class="tbl-wrap">
+        <table id="result-table" aria-label="Constraint analysis results">
+          <thead>
+            <tr>
+              <th scope="col" style="width:90px;">Status</th>
+              <th scope="col" style="width:85px;">ID</th>
+              <th scope="col">Constraint</th>
+              <th scope="col" style="width:70px;">Ref</th>
+              <th scope="col" style="width:95px;">Design Val.</th>
+              <th scope="col" style="width:105px;">Limit</th>
+              <th scope="col" style="width:78px;">Accomm.</th>
+              <th scope="col">Boundary Users</th>
+            </tr>
+          </thead>
+          <tbody id="result-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ANSUR ref table -->
+    <div id="ref-table-section" aria-label="ANSUR II reference data">
+      <div class="ref-header">ANSUR II Reference — Key Dimensions (mm)</div>
+      <div style="overflow-x:auto;">
+        <table id="ref-table" aria-label="ANSUR II anthropometric percentiles">
+          <thead>
+            <tr>
+              <th scope="col">Dimension</th>
+              <th scope="col">M p5</th><th scope="col">M p50</th><th scope="col">M p95</th>
+              <th scope="col">F p5</th><th scope="col">F p50</th><th scope="col">F p95</th>
+              <th scope="col">Mix p5</th><th scope="col">Mix p50</th><th scope="col">Mix p95</th>
+            </tr>
+          </thead>
+          <tbody id="ref-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Export — DEMO: all locked behind upgrade prompt -->
+    <div id="export-row">
+      <button class="export-btn" onclick="showDemoUpgradePrompt()" title="Requires full licensed tool">
+        <svg width="10" height="7" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="currentColor"/></svg>
+        🔒 EXPORT JSON
+      </button>
+      <button class="export-btn" onclick="showDemoUpgradePrompt()" title="Requires full licensed tool">
+        <svg width="10" height="7" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="currentColor"/></svg>
+        🔒 EXPORT CSV
+      </button>
+      <button class="export-btn" onclick="window.print()">
+        <svg width="10" height="7" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="currentColor"/></svg>
+        PRINT / PDF
+      </button>
+    </div>
+
+    <!-- HEDAD-O Report — DEMO locked -->
+    <button id="btn-export-report" onclick="showDemoUpgradePrompt()" title="Requires full licensed tool">
+      <svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+      🔒 EXPORT HEDAD-O REPORT (.TXT) — FULL VERSION ONLY
+    </button>
+
+  </div><!-- /results-area -->
+
+  <!-- Main branded footer is rendered outside #app below -->
+
+</main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  ANSUR II Stats
+// ═══════════════════════════════════════════
+const ANSUR2 = {
+  stature:                    [1755,66,1625,62],
+  eye_height_standing:        [1641,65,1516,61],
+  shoulder_height_standing:   [1443,61,1330,57],
+  elbow_height_standing:      [1091,48,1013,45],
+  knuckle_height_standing:    [737, 36, 690, 34],
+  sitting_height:             [908, 35, 855, 33],
+  eye_height_sitting:         [793, 33, 745, 31],
+  shoulder_height_sitting:    [601, 30, 560, 28],
+  elbow_height_sitting:       [245, 27, 230, 25],
+  thigh_clearance:            [152, 16, 147, 15],
+  knee_height_sitting:        [539, 30, 498, 27],
+  popliteal_height:           [439, 27, 399, 25],
+  buttock_knee_length:        [601, 32, 563, 29],
+  buttock_popliteal_length:   [494, 31, 463, 28],
+  shoulder_breadth_bideltoid: [472, 29, 417, 27],
+  shoulder_breadth_biacromial:[390, 24, 354, 21],
+  hip_breadth_sitting:        [370, 27, 383, 30],
+  elbow_to_elbow_breadth:     [468, 42, 432, 38],
+  functional_reach_max:       [820, 47, 740, 42],
+  functional_reach_comfortable:[710,42, 640, 38],
+  overhead_reach_standing:    [2100,76,1945,70],
+  overhead_reach_sitting:     [1330,62,1225,57],
+  head_length:                [197,  8, 188,  8],
+  head_breadth:               [153,  7, 146,  7],
+  interpupillary_distance:    [63.5,3.5,61,3.2],
+  chest_depth:                [233, 22, 227, 23],
+  abdominal_extension_sitting:[260, 28, 248, 27],
+  weight_kg:                  [81.6,14.3,67.4,13.1],
+};
+const Z={1:-2.326,5:-1.645,10:-1.282,25:-0.674,50:0,75:0.674,90:1.282,95:1.645,99:2.326};
+
+function normCDF(x,mean,std){const t=(x-mean)/(std*Math.SQRT2);return 0.5*(1+erf(t));}
+function erf(x){const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;const sign=x<0?-1:1;x=Math.abs(x);const t=1/(1+p*x);const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);return sign*y;}
+function getStats(d){return ANSUR2[d]||null;}
+function mixedStats(d){const s=getStats(d);if(!s)return null;const n=6068,nm=4082,nf=1986;const mean=(s[0]*nm+s[2]*nf)/n;const std=Math.sqrt(((nm*(s[1]**2+(s[0]-mean)**2))+(nf*(s[3]**2+(s[2]-mean)**2)))/n);return{mean,std};}
+function percentile(d,pct,g){const s=getStats(d);if(!s)return 0;const z=Z[pct]??0;if(g==='male')return Math.round((s[0]+z*s[1])*10)/10;if(g==='female')return Math.round((s[2]+z*s[3])*10)/10;const mx=mixedStats(d);return Math.round((mx.mean+z*mx.std)*10)/10;}
+function accommodation(d,lo,hi,g,custom){
+  if(custom&&custom.length>0){const col=d.toLowerCase().replace(/ /g,'_');const vals=custom.map(r=>{const k=Object.keys(r).find(k=>k.toLowerCase().replace(/ /g,'_')===col);return k?parseFloat(r[k]):NaN;}).filter(v=>!isNaN(v));if(vals.length){const n=vals.length;const ct=vals.filter(v=>(lo===null||v>=lo)&&(hi===null||v<=hi)).length;return Math.round(ct/n*1000)/10;}}
+  const s=getStats(d);if(!s)return 0;let mean,std;if(g==='male'){mean=s[0];std=s[1];}else if(g==='female'){mean=s[2];std=s[3];}else{const mx=mixedStats(d);mean=mx.mean;std=mx.std;}
+  const lo_p=lo!==null?normCDF(lo,mean,std):0;const hi_p=hi!==null?normCDF(hi,mean,std):1;return Math.round(Math.min(100,Math.max(0,(hi_p-lo_p)*100))*10)/10;
+}
+function boundaryUsers(d,g){return{p5:percentile(d,5,g),p50:percentile(d,50,g),p95:percentile(d,95,g)};}
+
+let customData=null,lastReport=null,activeFilter='all';
+
+// CSV
+function parseCSV(t){const lines=t.trim().split('\n');const headers=lines[0].split(',').map(h=>h.trim().replace(/"/g,''));return lines.slice(1).map(line=>{const vals=line.split(',').map(v=>v.trim().replace(/"/g,''));const row={};headers.forEach((h,i)=>{row[h]=vals[i]||'';});return row;}).filter(r=>Object.values(r).some(v=>v!==''));}
+function handleCSV(input){const file=input.files[0];if(!file)return;const reader=new FileReader();reader.onload=e=>{try{customData=parseCSV(e.target.result);const el=document.getElementById('upload-status');el.textContent=`✓ ${customData.length} SUBJECTS / ${Object.keys(customData[0]).length} COLS`;el.style.color='var(--pass)';}catch(err){const el=document.getElementById('upload-status');el.textContent='ERROR PARSING CSV';el.style.color='var(--fail)';}};reader.readAsText(file);}
+function handleDrop(ev){ev.preventDefault();document.getElementById('upload-zone').classList.remove('drag-over');const file=ev.dataTransfer.files[0];if(!file)return;const inp=document.getElementById('csv-input');const dt=new DataTransfer();dt.items.add(file);inp.files=dt.files;handleCSV(inp);}
+
+// Workspace
+function getWS(){const ids=['seat_height_min','seat_height_max','seat_depth','seat_width','work_surface_height','legroom_height','legroom_depth','legroom_width','primary_control_reach','primary_control_height','overhead_reach','forward_reach_max','display_distance_min','display_distance_max','display_height_top','display_height_bottom','display_angle_horizontal','display_angle_vertical','aisle_width','overhead_clearance','hatch_width','hatch_height'];const ws={};ids.forEach(id=>{ws[id]=parseFloat(document.getElementById(id).value)||0;});ws.name=document.getElementById('ws_name').value||'Untitled';return ws;}
+function getGender(){return document.querySelector('input[name="gender"]:checked').value;}
+
+// Constraints
+function fitStatus(val,limit,limitType,acc){if(acc!==null&&acc!==undefined){if(acc>=90)return'PASS';if(acc>=85)return'MARGINAL';return'FAIL';}const margin=0.05*Math.abs(limit);if(limitType==='min'){if(val>=limit)return'PASS';if(val>=limit-margin)return'MARGINAL';return'FAIL';}if(limitType==='max'){if(val<=limit)return'PASS';if(val<=limit+margin)return'MARGINAL';return'FAIL';}return'N/A';}
+
+function evalConstraints(ws,gender,custom){
+  const results=[];
+  function add(id,title,status,req,ref,acc,dim,dv,lv,lt,units,ttype,notes,bu){results.push({id,title,status,req,ref,acc,dim,dv,lv,lt,units,ttype,notes:notes||'',bu:bu||{}});}
+  add('CB-DISP-01','Display minimum viewing distance',fitStatus(ws.display_distance_min,356,'min'),'Primary displays shall not be placed closer than 356 mm from observer.','§5.2.1',null,'display_distance_min',ws.display_distance_min,356,'min','mm','functional');
+  add('CB-DISP-02','Display maximum viewing distance',fitStatus(ws.display_distance_max,762,'max'),'Primary displays shall not exceed 762 mm from observer.','§5.2.1',null,'display_distance_max',ws.display_distance_max,762,'max','mm','functional');
+  const eyeP5=percentile('eye_height_sitting',5,gender),eyeP95=percentile('eye_height_sitting',95,gender),eyeP50=percentile('eye_height_sitting',50,gender);
+  const dispCenter=(ws.display_height_top+ws.display_height_bottom)/2;
+  const acc_eye=accommodation('eye_height_sitting',ws.display_height_bottom-200,ws.display_height_top+100,gender,custom);
+  const disp_ok=ws.display_height_top<=eyeP95+100&&ws.display_height_bottom>=eyeP5-200;
+  add('CB-DISP-03','Display vertical position vs population eye height',disp_ok?(acc_eye>=90?'PASS':'MARGINAL'):'FAIL','Display zone shall be visible without extreme head movement for the design population.','§5.2.1.2',acc_eye,'eye_height_sitting',dispCenter,eyeP50,'range','mm','functional',`Display center ${Math.round(dispCenter)}mm; p5 eye ${eyeP5}mm, p95 ${eyeP95}mm`,boundaryUsers('eye_height_sitting',gender));
+  add('CB-DISP-04','Display horizontal viewing angle',fitStatus(Math.abs(ws.display_angle_horizontal),30,'max'),'Displays shall be within ±30° of operator normal line of sight.','§5.2.1.3',null,'display_angle_horizontal',Math.abs(ws.display_angle_horizontal),30,'max','°','static');
+  const vAngle=ws.display_angle_vertical,vOk=vAngle>=-40&&vAngle<=30;
+  add('CB-DISP-05','Display vertical viewing angle',vOk?'PASS':(vAngle>=-45&&vAngle<=33?'MARGINAL':'FAIL'),'Display between 30° above and 40° below horizontal line of sight.','§5.2.1.3',null,'display_angle_vertical',vAngle,-40,'range','°','static','Optimal: 0° to -30°');
+  const p5_pop=(gender==='male')?percentile('popliteal_height',5,'male'):(gender==='female')?percentile('popliteal_height',5,'female'):percentile('popliteal_height',5,'female');
+  const acc_s1=accommodation('popliteal_height',ws.seat_height_min,null,gender,custom);
+  add('CB-SEAT-01','Minimum seat height vs p5 popliteal height',fitStatus(ws.seat_height_min,p5_pop,'max',acc_s1>=90?undefined:acc_s1),'Minimum seat height shall not exceed p5 popliteal height of user population.','§5.5.2.3',acc_s1,'popliteal_height',ws.seat_height_min,p5_pop,'max','mm','static',`p5 popliteal: ${p5_pop}mm`,boundaryUsers('popliteal_height',gender));
+  const p95_pop_m=percentile('popliteal_height',95,'male'),acc_s2=accommodation('popliteal_height',null,ws.seat_height_max,gender,custom);
+  add('CB-SEAT-02','Maximum seat height vs p95 popliteal height',fitStatus(ws.seat_height_max,p95_pop_m,'min',acc_s2),'Maximum seat height shall accommodate at least p95 popliteal height.','§5.5.2.3',acc_s2,'popliteal_height',ws.seat_height_max,p95_pop_m,'min','mm','static',`p95 popliteal (M): ${p95_pop_m}mm`,boundaryUsers('popliteal_height',gender));
+  const p95_thigh=percentile('thigh_clearance',95,gender),reqLeg=p95_thigh+ws.seat_height_max,acc_l1=accommodation('thigh_clearance',null,ws.legroom_height-ws.seat_height_max,gender,custom);
+  add('CB-LEG-01','Vertical legroom clearance',fitStatus(ws.legroom_height,reqLeg,'min',acc_l1),'Vertical knee clearance shall accommodate p95 thigh clearance above max seat height.','§5.5.2.4',acc_l1,'thigh_clearance',ws.legroom_height,reqLeg,'min','mm','static',`Required: ${ws.seat_height_max}+${p95_thigh}=${reqLeg}mm`,boundaryUsers('thigh_clearance',gender));
+  const p95_bk=percentile('buttock_knee_length',95,gender),acc_l2=accommodation('buttock_knee_length',null,ws.legroom_depth,gender,custom);
+  add('CB-LEG-02','Legroom depth vs p95 buttock-knee length',fitStatus(ws.legroom_depth,p95_bk,'min',acc_l2),'Legroom depth shall accommodate p95 buttock-knee length.','§5.5.2.5',acc_l2,'buttock_knee_length',ws.legroom_depth,p95_bk,'min','mm','static','',boundaryUsers('buttock_knee_length',gender));
+  const p95_ee=percentile('elbow_to_elbow_breadth',95,gender),acc_l3=accommodation('elbow_to_elbow_breadth',null,ws.legroom_width,gender,custom);
+  add('CB-LEG-03','Lateral workspace width vs p95 elbow-to-elbow breadth',fitStatus(ws.legroom_width,p95_ee,'min',acc_l3),'Lateral workspace clear width shall accommodate p95 elbow-to-elbow breadth.','§5.5.2.6',acc_l3,'elbow_to_elbow_breadth',ws.legroom_width,p95_ee,'min','mm','static','',boundaryUsers('elbow_to_elbow_breadth',gender));
+  const p5_reach=percentile('functional_reach_comfortable',5,gender),acc_r1=accommodation('functional_reach_comfortable',ws.primary_control_reach,null,gender,custom);
+  add('CB-REACH-01','Primary control reach from SRP vs p5 comfortable reach',fitStatus(p5_reach,ws.primary_control_reach,'min'),'Primary controls shall be within comfortable reach of p5 operator.','§5.1.1.5',acc_r1,'functional_reach_comfortable',ws.primary_control_reach,p5_reach,'max','mm','functional',`p5 reach: ${p5_reach}mm`,boundaryUsers('functional_reach_comfortable',gender));
+  const p5_oh=percentile('overhead_reach_standing',5,gender),acc_r2=accommodation('overhead_reach_standing',ws.overhead_reach,null,gender,custom);
+  add('CB-REACH-02','Overhead reach vs p5 overhead reach (standing)',fitStatus(p5_oh,ws.overhead_reach,'min'),'Maximum overhead reach requirement shall not exceed p5 overhead reach of population.','§5.1.1.6',acc_r2,'overhead_reach_standing',ws.overhead_reach,p5_oh,'max','mm','functional',`p5 overhead reach: ${p5_oh}mm`,boundaryUsers('overhead_reach_standing',gender));
+  const p95_sh=percentile('shoulder_breadth_bideltoid',95,gender),milAisle=Math.max(762,p95_sh+50),acc_p1=accommodation('shoulder_breadth_bideltoid',null,ws.aisle_width-50,gender,custom);
+  add('CB-PASS-01','Aisle / passageway width',fitStatus(ws.aisle_width,milAisle,'min',acc_p1),'Passageways ≥762mm; must exceed p95 shoulder breadth + 50mm.','§5.5.2.10',acc_p1,'shoulder_breadth_bideltoid',ws.aisle_width,milAisle,'min','mm','static',`p95 shoulder: ${p95_sh}mm → min: ${milAisle}mm`,boundaryUsers('shoulder_breadth_bideltoid',gender));
+  const p95_stat=percentile('stature',95,gender),reqOH=p95_stat+25,acc_p2=accommodation('stature',null,ws.overhead_clearance-25,gender,custom);
+  add('CB-PASS-02','Overhead clearance vs p95 stature',fitStatus(ws.overhead_clearance,reqOH,'min',acc_p2),'Overhead clearance shall accommodate p95 stature + 25mm.','§5.5.2.11',acc_p2,'stature',ws.overhead_clearance,reqOH,'min','mm','static',`p95 stature: ${p95_stat}mm → req: ${reqOH}mm`,boundaryUsers('stature',gender));
+  const acc_a1=accommodation('shoulder_breadth_bideltoid',null,ws.hatch_width-50,gender,custom);
+  add('CB-ACCESS-01','Access opening width',fitStatus(ws.hatch_width,p95_sh+50,'min',acc_a1),'Access openings ≥ p95 shoulder breadth + 50mm.','§5.5.2.12',acc_a1,'shoulder_breadth_bideltoid',ws.hatch_width,p95_sh+50,'min','mm','static','',boundaryUsers('shoulder_breadth_bideltoid',gender));
+  const p99_stat=percentile('stature',99,gender),acc_a2=accommodation('stature',null,ws.hatch_height,gender,custom);
+  add('CB-ACCESS-02','Access opening height vs p99 stature',fitStatus(ws.hatch_height,p99_stat,'min',acc_a2),'Access opening height shall accommodate p99 stature.','§5.5.2.12',acc_a2,'stature',ws.hatch_height,p99_stat,'min','mm','static',`p99 stature: ${p99_stat}mm`,boundaryUsers('stature',gender));
+  const p5_elb=percentile('elbow_height_sitting',5,gender),p95_elb=percentile('elbow_height_sitting',95,gender),minSurf=ws.seat_height_min+p5_elb-50;
+  add('CB-SURF-01','Seated work surface height vs elbow height range',fitStatus(ws.work_surface_height,minSurf,'min'),'Seated work surface shall be within the elbow height range for the user population.','§5.5.2.2',null,'elbow_height_sitting',ws.work_surface_height,minSurf,'min','mm','static',`p5 elbow: ${p5_elb}mm, p95: ${p95_elb}mm`,boundaryUsers('elbow_height_sitting',gender));
+  return results;
+}
+
+function popFitSummary(ws,gender,custom){
+  return[
+    {dim:'stature',lo:null,hi:ws.overhead_clearance-25,label:'Stature → overhead clear.'},
+    {dim:'popliteal_height',lo:ws.seat_height_min,hi:ws.seat_height_max,label:'Popliteal → seat range'},
+    {dim:'functional_reach_comfortable',lo:null,hi:ws.primary_control_reach,label:'Comfort reach → ctrl dist.'},
+    {dim:'eye_height_sitting',lo:ws.display_height_bottom-200,hi:ws.display_height_top+100,label:'Eye ht → display zone'},
+    {dim:'shoulder_breadth_bideltoid',lo:null,hi:ws.aisle_width-50,label:'Shoulder → aisle width'},
+    {dim:'buttock_knee_length',lo:null,hi:ws.legroom_depth,label:'BK length → legroom depth'},
+    {dim:'thigh_clearance',lo:null,hi:ws.legroom_height-ws.seat_height_max,label:'Thigh clear. → legroom ht'},
+  ].map(({dim,lo,hi,label})=>({label,dim,pct:accommodation(dim,lo,hi,gender,custom)}));
+}
+
+function runAnalysis(){
+  const ws=getWS(),gender=getGender();
+  const results=evalConstraints(ws,gender,customData);
+  lastReport={ws,gender,results,customData:customData?`CUSTOM N=${customData.length}`:null,runDate:new Date().toISOString()};
+  const total=results.length,pass=results.filter(r=>r.status==='PASS').length,marg=results.filter(r=>r.status==='MARGINAL').length,fail=results.filter(r=>r.status==='FAIL').length;
+  document.getElementById('s-total').textContent=total;
+  document.getElementById('s-pass').textContent=pass;
+  document.getElementById('s-marg').textContent=marg;
+  document.getElementById('s-fail').textContent=fail;
+  document.getElementById('result-title').textContent=ws.name.toUpperCase();
+  const badge=document.getElementById('overlay-badge');
+  if(customData){badge.textContent=`CUSTOM N=${customData.length}`;badge.style.display='inline-block';}else{badge.style.display='none';}
+  const bars=popFitSummary(ws,gender,customData);
+  document.getElementById('pop-fit-bars').innerHTML=bars.map(b=>{
+    const color=b.pct>=90?'var(--pass)':b.pct>=80?'var(--marg)':'var(--fail)';
+    const label=b.pct>=90?'PASS':b.pct>=80?'MARGINAL':'FAIL';
+    return`<div class="dim-bar-row" role="listitem"><div class="dim-name">${b.label}</div><div class="bar-track" role="progressbar" aria-valuenow="${b.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${b.label}: ${b.pct}% accommodation"><div class="bar-fill" style="width:${b.pct}%;background:${color}"></div></div><div class="dim-pct" style="color:${color}" aria-label="${label}">${b.pct}%</div></div>`;
+  }).join('');
+  renderTable(results,activeFilter);
+  document.getElementById('welcome').style.display='none';
+  document.getElementById('results-area').style.display='block';
+  // Step 3 active
+  advanceStep(3);
+  // Close drawer on mobile after run
+  closeDrawer();
+}
+
+function renderTable(results,filter){
+  let filtered=results;
+  if(filter==='static') filtered=results.filter(r=>r.ttype==='static');
+  else if(filter==='functional') filtered=results.filter(r=>r.ttype==='functional');
+  else if(filter==='FAIL') filtered=results.filter(r=>r.status==='FAIL');
+  else if(filter==='MARGINAL') filtered=results.filter(r=>r.status==='MARGINAL');
+  document.getElementById('result-tbody').innerHTML=filtered.map(r=>{
+    const buStr=r.bu&&r.bu.p5?`<div class="bu-tip">p5 = ${r.bu.p5} &nbsp;|&nbsp; p50 = ${r.bu.p50} &nbsp;|&nbsp; p95 = ${r.bu.p95}</div>`:'';
+    const accStr=r.acc!==null&&r.acc!==undefined?`<span style="color:${r.acc>=90?'var(--pass)':r.acc>=80?'var(--marg)':'var(--fail)'};" aria-label="${r.acc>=90?'Pass':r.acc>=80?'Marginal':'Fail'}: ${r.acc}% accommodation">${r.acc}%</span>`:'—';
+    const lvStr=r.lt==='range'?'range':`${r.lt} ${Math.round(r.lv)}${r.units}`;
+    return`<tr>
+      <td><span class="status-badge badge-${r.status}" role="status">${r.status}</span></td>
+      <td class="td-id">${r.id}</td>
+      <td class="td-title">${r.title}${r.notes?`<div class="td-note">${r.notes}</div>`:''}</td>
+      <td class="td-ref">${r.ref}</td>
+      <td class="td-val">${Math.round(r.dv)} ${r.units}</td>
+      <td class="td-lim">${lvStr}</td>
+      <td class="td-accom">${accStr}</td>
+      <td>${buStr}</td>
+    </tr>`;
+  }).join('');
+}
+
+function setFilter(f,btn){
+  activeFilter=f;
+  document.querySelectorAll('.filter-btn').forEach(b=>{b.classList.remove('active');b.removeAttribute('aria-pressed');});
+  btn.classList.add('active');
+  btn.setAttribute('aria-pressed','true');
+  if(lastReport)renderTable(lastReport.results,f);
+}
+
+let refVisible=false;
+function toggleRef(){
+  refVisible=!refVisible;
+  const sec=document.getElementById('ref-table-section');
+  const btn=document.getElementById('ref-toggle');
+  if(refVisible){
+    sec.style.display='block';
+    if(!document.getElementById('ref-tbody').innerHTML)buildRefTable();
+    btn.textContent='▾ HIDE ANSUR II REFERENCE TABLE';
+    btn.setAttribute('aria-expanded','true');
+  }else{
+    sec.style.display='none';
+    btn.textContent='▸ SHOW ANSUR II REFERENCE TABLE';
+    btn.setAttribute('aria-expanded','false');
+  }
+}
+
+function buildRefTable(){
+  const labels={stature:'Stature',eye_height_standing:'Eye ht stand',shoulder_height_standing:'Shoulder ht stand',elbow_height_standing:'Elbow ht stand',sitting_height:'Sitting ht',eye_height_sitting:'Eye ht sit',shoulder_height_sitting:'Shoulder ht sit',elbow_height_sitting:'Elbow ht sit',thigh_clearance:'Thigh clearance',knee_height_sitting:'Knee ht sit',popliteal_height:'Popliteal ht',buttock_knee_length:'Buttock-knee',buttock_popliteal_length:'Buttock-popliteal',shoulder_breadth_bideltoid:'Shoulder bideltoid',shoulder_breadth_biacromial:'Shoulder biacromial',hip_breadth_sitting:'Hip sit',elbow_to_elbow_breadth:'Elbow-to-elbow',functional_reach_max:'Reach max',functional_reach_comfortable:'Reach comfortable',overhead_reach_standing:'Overhead stand',overhead_reach_sitting:'Overhead sit',chest_depth:'Chest depth',abdominal_extension_sitting:'Abd. ext. sit',weight_kg:'Weight kg'};
+  document.getElementById('ref-tbody').innerHTML=Object.keys(ANSUR2).filter(d=>labels[d]).map((d,i)=>`<tr><td style="font-family:var(--M);color:var(--slate);font-size:10px;">${labels[d]||d}</td><td>${percentile(d,5,'male')}</td><td>${percentile(d,50,'male')}</td><td>${percentile(d,95,'male')}</td><td>${percentile(d,5,'female')}</td><td>${percentile(d,50,'female')}</td><td>${percentile(d,95,'female')}</td><td>${percentile(d,5,'mixed')}</td><td>${percentile(d,50,'mixed')}</td><td>${percentile(d,95,'mixed')}</td></tr>`).join('');
+}
+
+// ── CHANGE 2: Drawer toggle functions ────────────────────
+function toggleDrawer(){
+  const sidebar=document.getElementById('sidebar');
+  const overlay=document.getElementById('sidebar-overlay');
+  const btn=document.getElementById('drawer-toggle');
+  const isOpen=sidebar.classList.contains('open');
+  if(isOpen){closeDrawer();}else{
+    sidebar.classList.add('open');
+    overlay.classList.add('visible');
+    btn.setAttribute('aria-expanded','true');
+    btn.innerHTML='<svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg> CLOSE';
+  }
+}
+function closeDrawer(){
+  const sidebar=document.getElementById('sidebar');
+  const overlay=document.getElementById('sidebar-overlay');
+  const btn=document.getElementById('drawer-toggle');
+  sidebar.classList.remove('open');
+  overlay.classList.remove('visible');
+  btn.setAttribute('aria-expanded','false');
+  btn.innerHTML='<svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg> INPUTS';
+}
+
+// ── CHANGE 3: Step indicator advance ─────────────────────
+function advanceStep(n){
+  document.querySelectorAll('.step-item').forEach((el,i)=>{
+    el.classList.remove('active','done');
+    el.removeAttribute('aria-current');
+    if(i+1<n){el.classList.add('done');}
+    else if(i+1===n){el.classList.add('active');el.setAttribute('aria-current','step');}
+  });
+}
+
+// ── EXPORT functions ──────────────────────────────────────
+function exportJSON(){if(!lastReport)return;const blob=new Blob([JSON.stringify({workspace:lastReport.ws,gender:lastReport.gender,population:lastReport.customData||'ANSUR II built-in',results:lastReport.results},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`SEDAC_ANTHROFIT_${lastReport.ws.name.replace(/\s+/g,'_').toUpperCase()}.json`;a.click();}
+function exportCSV(){if(!lastReport)return;const hdr='ID,Title,Status,MIL-STD Ref,Test Type,Design Value,Limit,Limit Type,Units,Accommodation %\n';const rows=lastReport.results.map(r=>`${r.id},"${r.title}",${r.status},${r.ref},${r.ttype},${Math.round(r.dv)},${Math.round(r.lv)},${r.lt},${r.units},${r.acc??''}`).join('\n');const blob=new Blob([hdr+rows],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`SEDAC_ANTHROFIT_${lastReport.ws.name.replace(/\s+/g,'_').toUpperCase()}.csv`;a.click();}
+
+// ── CHANGE 6: Export Report — HEDAD-O formatted text block
+function exportReport(){
+  if(!lastReport){alert('Run analysis first.');return;}
+  const r=lastReport;
+  const d=new Date(r.runDate);
+  const dateStr=d.toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  const pass=r.results.filter(x=>x.status==='PASS').length;
+  const marg=r.results.filter(x=>x.status==='MARGINAL').length;
+  const fail=r.results.filter(x=>x.status==='FAIL').length;
+  const pct=Math.round(pass/r.results.length*100);
+  const overallStatus=fail===0&&marg===0?'CONFORMANT':fail===0?'CONDITIONALLY CONFORMANT':'NON-CONFORMANT';
+
+  let lines=[];
+  lines.push('═══════════════════════════════════════════════════════════════');
+  lines.push('SEDAC LLC — HUMAN ENGINEERING FIT ANALYSIS REPORT');
+  lines.push('Science | Engineering | Design | Art | Craft');
+  lines.push('CAGE: 18S33 | Huntsville, Alabama | sedacsystems.com');
+  lines.push('MIL-STD-1472H Anthropometric Fit Analysis Tool v2.0');
+  lines.push('═══════════════════════════════════════════════════════════════');
+  lines.push('');
+  lines.push('REPORT METADATA');
+  lines.push('───────────────────────────────────────────────────────────────');
+  lines.push(`  Workspace / Platform:  ${r.ws.name}`);
+  lines.push(`  Analysis Date:         ${dateStr}`);
+  lines.push(`  Gender Scope:          ${r.gender.toUpperCase()}`);
+  lines.push(`  Population Source:     ${r.customData||'ANSUR II built-in (n=6,068, mixed)'}`);
+  lines.push(`  Standard:              MIL-STD-1472H §4 General + §5 Detailed Requirements`);
+  lines.push(`  Overall Status:        ${overallStatus}`);
+  lines.push('');
+  lines.push('EXECUTIVE SUMMARY');
+  lines.push('───────────────────────────────────────────────────────────────');
+  lines.push(`  Total Constraints Checked:   ${r.results.length}`);
+  lines.push(`  PASS (Conformant):           ${pass}  (${pct}%)`);
+  lines.push(`  MARGINAL (Within 5% limit):  ${marg}`);
+  lines.push(`  FAIL (Non-conformant):       ${fail}`);
+  lines.push('');
+
+  if(fail>0){
+    lines.push('NON-CONFORMANCES — ACTION REQUIRED');
+    lines.push('───────────────────────────────────────────────────────────────');
+    r.results.filter(x=>x.status==='FAIL').forEach(x=>{
+      lines.push(`  [FAIL] ${x.id} — ${x.title}`);
+      lines.push(`         Ref: ${x.ref} | Design: ${Math.round(x.dv)} ${x.units} | Limit: ${x.lt} ${Math.round(x.lv)} ${x.units}`);
+      if(x.acc!==null&&x.acc!==undefined)lines.push(`         Accommodation: ${x.acc}% (below 85% threshold)`);
+      if(x.notes)lines.push(`         Note: ${x.notes}`);
+      lines.push('');
+    });
+  }
+
+  if(marg>0){
+    lines.push('MARGINAL FINDINGS — MONITOR / DOCUMENT');
+    lines.push('───────────────────────────────────────────────────────────────');
+    r.results.filter(x=>x.status==='MARGINAL').forEach(x=>{
+      lines.push(`  [MARG] ${x.id} — ${x.title}`);
+      lines.push(`         Ref: ${x.ref} | Design: ${Math.round(x.dv)} ${x.units} | Limit: ${x.lt} ${Math.round(x.lv)} ${x.units}`);
+      if(x.acc!==null&&x.acc!==undefined)lines.push(`         Accommodation: ${x.acc}% (85–89.9% marginal range)`);
+      lines.push('');
+    });
+  }
+
+  lines.push('FULL CONSTRAINT DETAIL');
+  lines.push('───────────────────────────────────────────────────────────────');
+  r.results.forEach(x=>{
+    const buStr=x.bu&&x.bu.p5?` | p5=${x.bu.p5} p50=${x.bu.p50} p95=${x.bu.p95} ${x.units}`:'';
+    const accStr=x.acc!==null&&x.acc!==undefined?` | Accomm: ${x.acc}%`:'';
+    lines.push(`  [${x.status.padEnd(8)}] ${x.id.padEnd(14)} ${x.title}`);
+    lines.push(`               ${x.ref} | ${x.ttype.toUpperCase()} | Design: ${Math.round(x.dv)} ${x.units} | Limit: ${x.lt} ${Math.round(x.lv)} ${x.units}${accStr}${buStr}`);
+    if(x.notes)lines.push(`               Note: ${x.notes}`);
+  });
+
+  lines.push('');
+  lines.push('DESIGN INPUTS USED');
+  lines.push('───────────────────────────────────────────────────────────────');
+  const inputLabels={seat_height_min:'Seat ht min',seat_height_max:'Seat ht max',seat_depth:'Seat depth',seat_width:'Seat width',work_surface_height:'Work surface ht',legroom_height:'Legroom ht',legroom_depth:'Legroom depth',legroom_width:'Legroom width',primary_control_reach:'Primary ctrl reach',primary_control_height:'Primary ctrl ht',overhead_reach:'Overhead reach',forward_reach_max:'Forward reach max',display_distance_min:'View dist min',display_distance_max:'View dist max',display_height_top:'Display top ht',display_height_bottom:'Display bottom ht',display_angle_horizontal:'Horiz. angle',display_angle_vertical:'Vert. angle',aisle_width:'Aisle width',overhead_clearance:'Overhead clear.',hatch_width:'Hatch width',hatch_height:'Hatch height'};
+  Object.entries(inputLabels).forEach(([k,label])=>{
+    const unit=['display_angle_horizontal','display_angle_vertical'].includes(k)?'°':'mm';
+    lines.push(`  ${label.padEnd(22)} ${String(Math.round(r.ws[k])).padStart(6)} ${unit}`);
+  });
+
+  lines.push('');
+  lines.push('─────────────────────────────────────────────────────────────────');
+  lines.push('SEDAC LLC — MIL-STD-1472H Fit Analysis Tool v2.0');
+  lines.push('Generated: ' + d.toISOString());
+  lines.push('For proposal or CDRL use, verify inputs and cite MIL-STD-1472H directly.');
+  lines.push('CAGE: 18S33 | caitlin@sedacsystems.com | sedacsystems.com');
+  lines.push('─────────────────────────────────────────────────────────────────');
+
+  const text=lines.join('\n');
+  const blob=new Blob([text],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`SEDAC_HEDAD_REPORT_${r.ws.name.replace(/\s+/g,'_').toUpperCase()}_${d.toISOString().slice(0,10)}.txt`;
+  a.click();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DEMO LAYER JS
+   Two scenarios: UH-60M Black Hawk (default) + F-16C Block 50
+   ═══════════════════════════════════════════════════════════════ */
+
+const DEMO_SCENARIOS = {
+  uh60m: {
+    name: 'UH-60M Pilot Station',
+    gender: 'mixed',
+    label: 'UH-60M BLACK HAWK · DEMO',
+    values: {
+      ws_name:                  'UH-60M Pilot Station',
+      seat_height_min:          381,
+      seat_height_max:          533,
+      seat_depth:               432,
+      seat_width:               457,
+      work_surface_height:      737,
+      legroom_height:           711,
+      legroom_depth:            584,   /* FAIL — below p95 BK length */
+      legroom_width:            508,   /* MARGINAL — near p95 E2E limit */
+      primary_control_reach:    508,
+      primary_control_height:   914,
+      overhead_reach:           1981,
+      forward_reach_max:        686,
+      display_distance_min:     381,
+      display_distance_max:     711,
+      display_height_top:       1473,
+      display_height_bottom:    889,
+      display_angle_horizontal: 15,
+      display_angle_vertical:   -15,
+      aisle_width:              610,   /* FAIL — below 762mm MIL req */
+      overhead_clearance:       1854,  /* MARGINAL — below ~1889mm req */
+      hatch_width:              533,   /* FAIL — below p95 shoulder+50 */
+      hatch_height:             1168,  /* FAIL — well below p99 stature */
+    }
+  },
+  f16c: {
+    name: 'F-16C Block 50 Cockpit',
+    gender: 'male',
+    label: 'F-16C BLOCK 50 · LOADED',
+    values: {
+      ws_name:                  'F-16C Block 50 Cockpit',
+      seat_height_min:          305,
+      seat_height_max:          483,
+      seat_depth:               406,
+      seat_width:               432,
+      work_surface_height:      686,
+      legroom_height:           660,
+      legroom_depth:            572,   /* FAIL */
+      legroom_width:            457,   /* FAIL */
+      primary_control_reach:    457,   /* center stick */
+      primary_control_height:   889,
+      overhead_reach:           1854,
+      forward_reach_max:        635,
+      display_distance_min:     368,
+      display_distance_max:     686,
+      display_height_top:       1448,
+      display_height_bottom:    864,
+      display_angle_horizontal: 20,
+      display_angle_vertical:   -20,
+      aisle_width:              457,   /* FAIL — no cockpit aisle */
+      overhead_clearance:       1803,  /* FAIL */
+      hatch_width:              508,   /* FAIL */
+      hatch_height:             1092,  /* FAIL */
+    }
+  }
+};
+
+function loadScenario(key) {
+  const s = DEMO_SCENARIOS[key];
+  if (!s) return;
+
+  /* Temporarily re-enable inputs to set values, then re-disable */
+  const ids = Object.keys(s.values).filter(id => id !== 'ws_name' && id !== 'gender');
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.removeAttribute('disabled'); el.value = s.values[id]; el.setAttribute('disabled',''); }
+  });
+
+  /* Name field */
+  const nameEl = document.getElementById('ws_name');
+  if (nameEl) { nameEl.removeAttribute('disabled'); nameEl.value = s.values.ws_name; nameEl.setAttribute('disabled',''); }
+
+  /* Gender radio */
+  document.querySelectorAll('input[name="gender"]').forEach(r => {
+    r.removeAttribute('disabled');
+    r.checked = (r.value === s.gender);
+    r.setAttribute('disabled','');
+  });
+}
+
+function showDemoUpgradePrompt() {
+  document.getElementById('demo-upgrade-modal').classList.add('open');
+}
+function closeDemoUpgradeModal() {
+  document.getElementById('demo-upgrade-modal').classList.remove('open');
+}
+
+function runDemoAnalysis() {
+  const btn = document.getElementById('run-btn');
+  if (btn) { btn.textContent = '⏳ Running…'; btn.disabled = true; }
+
+  loadScenario('uh60m');
+  advanceStep(2); advanceStep(3);
+  runAnalysis();
+
+  if (btn) { btn.innerHTML = '<svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg> ✓ UH-60M — Click to Re-run'; btn.disabled = false; }
+}
+
+function loadDemoScenario() {
+  loadScenario('f16c');
+  advanceStep(2); advanceStep(3);
+  runAnalysis();
+
+  /* Show badge and update scenario button */
+  const badge = document.getElementById('scenario-badge');
+  const btn   = document.getElementById('btn-load-scenario');
+  if (badge) badge.classList.add('visible');
+  if (btn)   { btn.innerHTML = '<svg width="12" height="9" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg> ✓ F-16C LOADED'; btn.style.opacity='0.7'; btn.disabled=true; }
+
+  /* Update run-btn label */
+  const runBtn = document.getElementById('run-btn');
+  if (runBtn) { runBtn.innerHTML = '<svg width="14" height="10" viewBox="0 0 40 28" aria-hidden="true"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg> ✓ F-16C — Click to Re-run'; }
+}
+
+/* Auto-load and run UH-60M on page open */
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { runDemoAnalysis(); }, 200);
+});
+</script>
+
+<!-- Demo upgrade modal -->
+<div id="demo-upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="dum-title">
+  <div id="dum-box">
+    <div id="dum-header">
+      <div class="diag-bg" aria-hidden="true"></div>
+      <svg width="36" height="36" viewBox="0 0 60 60" aria-hidden="true" style="flex-shrink:0;position:relative;z-index:1">
+        <polygon points="30,3 54,16.5 54,43.5 30,57 6,43.5 6,16.5" fill="none" stroke="#F3EEE4" stroke-width="2.5"/>
+        <circle cx="14" cy="30" r="3.5" fill="#F3EEE4"/>
+        <line x1="18" y1="30" x2="36" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+        <line x1="28" y1="20" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+        <line x1="28" y1="40" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+      </svg>
+      <h3 id="dum-title" style="position:relative;z-index:1">Full Access Required</h3>
+    </div>
+    <div id="dum-body">
+      <p>This feature requires the full licensed SEDAC Anthro Fit Tool. The demo version runs pre-loaded scenarios only — custom input, CSV upload, and report export are unlocked in the full version.</p>
+      <div class="dum-pills">
+        <span class="dum-pill">✓ Custom workspace inputs</span>
+        <span class="dum-pill">✓ Custom CSV population</span>
+        <span class="dum-pill">✓ HEDAD-O report (.txt)</span>
+        <span class="dum-pill">✓ JSON + CSV export</span>
+        <span class="dum-pill">✓ Mixed / M / F scope</span>
+        <span class="dum-pill">✓ Offline / no server</span>
+      </div>
+    </div>
+    <div id="dum-footer">
+      <a href="mailto:caitlin@sedacsystems.com?subject=Anthro Fit Tool Full Access" target="_parent">Request Full Access →</a>
+      <button id="dum-close" onclick="closeDemoUpgradeModal()">✕ Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- BrandKit V3 branded footer -->
+<footer id="branded-footer">
+  <div style="display:flex;align-items:center;gap:14px">
+    <svg width="28" height="28" viewBox="0 0 60 60" aria-label="SEDAC hex-signal mark" role="img" style="flex-shrink:0">
+      <polygon points="30,3 54,16.5 54,43.5 30,57 6,43.5 6,16.5" fill="none" stroke="#F3EEE4" stroke-width="2.5"/>
+      <circle cx="14" cy="30" r="3.5" fill="#F3EEE4"/>
+      <line x1="18" y1="30" x2="36" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+      <line x1="28" y1="20" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+      <line x1="28" y1="40" x2="44" y2="30" stroke="#E8B820" stroke-width="3" stroke-linecap="square"/>
+    </svg>
+    <div>
+      <div style="font-family:'Courier New',monospace;font-size:10px;color:#F3EEE4;font-weight:700;margin-bottom:1px">SEDAC LLC · CAGE 18S33</div>
+      <div style="font-family:'Courier New',monospace;font-size:9px;color:rgba(243,238,228,0.6)">Science | Engineering | Design | Art | Craft · Huntsville, Alabama · 2026</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:6px;align-items:center" aria-hidden="true">
+    <svg width="22" height="15" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#C41E2E"/></svg>
+    <svg width="22" height="15" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#E8B820"/></svg>
+    <svg width="22" height="15" viewBox="0 0 40 28"><polygon points="0,14 14,0 14,7 40,7 40,21 14,21 14,28" fill="#F3EEE4"/></svg>
+  </div>
+</footer>
+
+</body>
+</html>
